@@ -21,16 +21,19 @@ public:
     void buttonPressed(uint8_t buttonId, ButtonState state) override;
     String getName() override;
 
+    // Exposed so the per-orb dashboard can reuse the baked-in weather rendering
+    bool getWeatherData();
+    void singleWeatherDeg(int displayIndex);
+    void drawWeatherIcon(int displayIndex, const String &condition, int x, int y, int scale);
+    WeatherDataModel &getModel() { return model; }
+
 private:
     void displayClock(int displayIndex);
     void changeMode();
     void displayClock(int displayIndex, uint32_t background, uint32_t textColor);
     void showJPG(int displayIndex, int x, int y, const byte jpgData[], int size, int scale);
-    void drawWeatherIcon(int displayIndex, const String &condition, int x, int y, int scale);
-    void singleWeatherDeg(int displayIndex);
     void weatherText(int displayIndex);
     void threeDayWeather(int displayIndex);
-    bool getWeatherData();
     int getClockStamp();
     void configureColors();
 

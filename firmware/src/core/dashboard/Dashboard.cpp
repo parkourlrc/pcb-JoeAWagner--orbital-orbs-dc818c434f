@@ -2,12 +2,13 @@
 
 #include "Settings.h"
 #include "Utils.h"
-#include "config_helper.h"
-#include <ArduinoJson.h>
-#include <HTTPClient.h>
-#include <math.h>
+#include <Arduino.h>
 
-Dashboard::Dashboard(ScreenManager *sm, GlobalTime *time) : m_sm(sm), m_time(time) {}
+Dashboard::Dashboard(ScreenManager *sm, GlobalTime *time) : m_sm(sm), m_time(time) {
+    m_stockWidget = new StockWidget(*sm);
+    m_weatherWidget = new WeatherWidget(*sm);
+    m_weatherWidget->setup(); // configures colors + time source (no fetch)
+}
 
 void Dashboard::invalidate() {
     m_fullRedraw = true;
@@ -15,7 +16,7 @@ void Dashboard::invalidate() {
         m_lastSig[i] = "";
         m_stockPrev[i] = 0;
         m_stockSym[i] = "";
-        m_stockPrice[i] = 0;
+        m_stockModels[i].setCurrentPrice(0); // force "loading" until refetched
     }
     m_wxPrev = 0;
     m_wxValid = false;
@@ -25,42 +26,14 @@ void Dashboard::invalidate() {
 
 void Dashboard::fetchWeather() {
     m_wxPrev = millis();
-    String units = settings.getMetric() ? "metric" : "us";
-    String url = "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/" +
-                 settings.getWeatherLocation() + "/today?key=" + String(WEATHER_API_KEY) +
-                 "&unitGroup=" + units + "&include=current";
-    HTTPClient http;
-    http.begin(url);
-    int code = http.GET();
-    if (code > 0) {
-        JsonDocument doc;
-        if (!deserializeJson(doc, http.getString())) {
-            m_wxTemp = doc["currentConditions"]["temp"].as<float>();
-            m_wxCond = doc["currentConditions"]["conditions"].as<String>();
-            m_wxValid = true;
-        }
-    }
-    http.end();
+    m_wxValid = m_weatherWidget->getWeatherData();
 }
 
 void Dashboard::fetchStock(int orb, const String &symbol) {
     m_stockSym[orb] = symbol;
     m_stockPrev[orb] = millis();
-    String url = "https://api.twelvedata.com/quote?apikey=e03fc53524454ab8b65d91b23c669cc5&symbol=" + symbol;
-    HTTPClient http;
-    http.begin(url);
-    int code = http.GET();
-    if (code > 0) {
-        JsonDocument doc;
-        if (!deserializeJson(doc, http.getString())) {
-            float price = doc["close"].as<float>();
-            if (price > 0) {
-                m_stockPrice[orb] = price;
-                m_stockPct[orb] = doc["percent_change"].as<float>();
-            }
-        }
-    }
-    http.end();
+    m_stockModels[orb].setSymbol(symbol);
+    m_stockWidget->getStockData(m_stockModels[orb]);
 }
 
 void Dashboard::update() {
@@ -96,9 +69,11 @@ String Dashboard::orbSignature(int orb, int type, const String &config) {
     case TILE_DATE:
         return "d" + m_time->getWeekday() + m_time->getDayAndMonth();
     case TILE_WEATHER:
-        return m_wxValid ? ("w" + String((int) round(m_wxTemp)) + m_wxCond + (settings.getMetric() ? "C" : "F")) : "wload";
+        return m_wxValid ? ("w" + m_weatherWidget->getModel().getCurrentTemperature(0) + m_weatherWidget->getModel().getCurrentIcon()) : "wload";
     case TILE_STOCK:
-        return m_stockPrice[orb] > 0 ? ("s" + config + String(m_stockPrice[orb], 2) + String(m_stockPct[orb], 2)) : ("sload" + config);
+        return m_stockModels[orb].getCurrentPrice() > 0
+                   ? ("s" + config + m_stockModels[orb].getCurrentPrice(2) + m_stockModels[orb].getPercentChange(2))
+                   : ("sload" + config);
     default:
         return "off";
     }
@@ -126,10 +101,20 @@ void Dashboard::renderOrb(int orb, int type, const String &config) {
         renderDate(orb);
         break;
     case TILE_WEATHER:
-        renderWeather(orb);
+        if (m_wxValid) {
+            m_sm->setFont(DEFAULT_FONT);
+            m_weatherWidget->singleWeatherDeg(orb); // baked-in themed temperature screen
+        } else {
+            renderMessage(orb, "WEATHER", "...");
+        }
         break;
     case TILE_STOCK:
-        renderStock(orb, orb);
+        if (m_stockModels[orb].getCurrentPrice() > 0) {
+            m_sm->setFont(DEFAULT_FONT);
+            m_stockWidget->displayStock(orb, m_stockModels[orb], TFT_BLACK, TFT_WHITE); // baked-in themed stock screen
+        } else {
+            renderMessage(orb, m_stockSym[orb].length() ? m_stockSym[orb] : "STOCK", "...");
+        }
         break;
     default:
         m_sm->selectScreen(orb);
@@ -166,39 +151,4 @@ void Dashboard::renderDate(int screen) {
     m_sm->drawFittedString(m_time->getWeekday(), ScreenCenterX, 78, 200, 44, Align::MiddleCenter);
     m_sm->setFontColor(TFT_WHITE);
     m_sm->drawFittedString(m_time->getDayAndMonth(), ScreenCenterX, ScreenCenterY + 34, 200, 56, Align::MiddleCenter);
-}
-
-void Dashboard::renderWeather(int screen) {
-    if (!m_wxValid) {
-        renderMessage(screen, "WEATHER", "...");
-        return;
-    }
-    m_sm->selectScreen(screen);
-    m_sm->fillScreen(TFT_BLACK);
-    m_sm->setFont(DEFAULT_FONT);
-    m_sm->setFontColor(TFT_SKYBLUE);
-    m_sm->drawCentreString("WEATHER", ScreenCenterX, 48, 16);
-    String temp = String((int) round(m_wxTemp)) + (settings.getMetric() ? "°C" : "°F");
-    m_sm->setFontColor(TFT_WHITE);
-    m_sm->drawFittedString(temp, ScreenCenterX, ScreenCenterY - 8, 180, 72, Align::MiddleCenter);
-    m_sm->setFontColor(TFT_LIGHTGREY);
-    m_sm->drawFittedString(m_wxCond, ScreenCenterX, ScreenCenterY + 62, 200, 42, Align::MiddleCenter);
-}
-
-void Dashboard::renderStock(int screen, int orb) {
-    if (m_stockPrice[orb] <= 0) {
-        renderMessage(screen, m_stockSym[orb].length() ? m_stockSym[orb] : "STOCK", "...");
-        return;
-    }
-    m_sm->selectScreen(screen);
-    m_sm->fillScreen(TFT_BLACK);
-    m_sm->setFont(DEFAULT_FONT);
-    m_sm->setFontColor(TFT_SKYBLUE);
-    m_sm->drawFittedString(m_stockSym[orb], ScreenCenterX, 50, 200, 34, Align::MiddleCenter);
-    m_sm->setFontColor(TFT_WHITE);
-    m_sm->drawFittedString(String(m_stockPrice[orb], 2), ScreenCenterX, ScreenCenterY + 6, 200, 70, Align::MiddleCenter);
-    float pct = m_stockPct[orb];
-    String pctStr = (pct >= 0 ? "+" : "") + String(pct, 2) + "%";
-    m_sm->setFontColor(pct >= 0 ? TFT_GREEN : TFT_RED);
-    m_sm->drawCentreString(pctStr, ScreenCenterX, ScreenCenterY + 74, 16);
 }

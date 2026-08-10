@@ -21,9 +21,11 @@ public:
 
     void changeMode();
 
-private:
+    // Exposed so the per-orb dashboard can reuse the baked-in stock rendering
     void getStockData(StockDataModel &stock);
     void displayStock(int8_t displayIndex, StockDataModel &stock, uint32_t backgroundColor, uint32_t textColor);
+
+private:
     // (Re)build the tracked-symbol list from the current settings. Returns true
     // if the list changed compared to what is currently loaded.
     bool rebuildFromSettings();
