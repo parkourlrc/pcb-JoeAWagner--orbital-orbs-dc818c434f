@@ -175,7 +175,7 @@ function loadSettings(){
     }
   }).catch(()=>{});
 }
-var ORB_TYPES=[[0,'Off'],[1,'Clock'],[2,'Date'],[3,'Weather'],[4,'Stock']];
+var ORB_TYPES=[[0,'Off'],[1,'Clock'],[2,'Date'],[5,'Clock+Date'],[3,'Weather'],[4,'Stock'],[6,'Up Next']];
 function buildOrbRows(){
   var c=document.getElementById('orbRows'); if(c.dataset.built) return; c.dataset.built='1';
   var st='padding:8px;border-radius:8px;background:#0d1117;color:#e6edf3;border:1px solid #30363d';

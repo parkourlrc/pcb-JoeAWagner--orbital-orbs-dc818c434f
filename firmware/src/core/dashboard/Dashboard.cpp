@@ -8,6 +8,7 @@ Dashboard::Dashboard(ScreenManager *sm, GlobalTime *time) : m_sm(sm), m_time(tim
     m_stockWidget = new StockWidget(*sm);
     m_weatherWidget = new WeatherWidget(*sm);
     m_weatherWidget->setup(); // configures colors + time source (no fetch)
+    m_agendaWidget = new AgendaWidget(*sm);
 }
 
 void Dashboard::invalidate() {
@@ -20,6 +21,7 @@ void Dashboard::invalidate() {
     }
     m_wxPrev = 0;
     m_wxValid = false;
+    m_agendaPrev = 0;
 }
 
 // ---------------- data fetching ----------------
@@ -38,11 +40,15 @@ void Dashboard::fetchStock(int orb, const String &symbol) {
 
 void Dashboard::update() {
     bool needWeather = false;
+    bool needAgenda = false;
     for (int orb = 0; orb < 5; orb++) {
         int type = settings.getOrbType(orb);
         String cfg = settings.getOrbConfig(orb);
         if (type == TILE_WEATHER) {
             needWeather = true;
+        }
+        if (type == TILE_AGENDA) {
+            needAgenda = true;
         }
         if (type == TILE_STOCK && cfg.length() > 0) {
             bool changed = (cfg != m_stockSym[orb]);
@@ -58,6 +64,13 @@ void Dashboard::update() {
             fetchWeather();
         }
     }
+    if (needAgenda) {
+        bool stale = (m_agendaPrev == 0) || (millis() - m_agendaPrev >= m_agendaDelay);
+        if (stale) {
+            m_agendaWidget->refresh();
+            m_agendaPrev = millis();
+        }
+    }
 }
 
 // ---------------- drawing ----------------
@@ -68,6 +81,12 @@ String Dashboard::orbSignature(int orb, int type, const String &config) {
         return "c" + m_time->getTime();
     case TILE_DATE:
         return "d" + m_time->getWeekday() + m_time->getDayAndMonth();
+    case TILE_TIMEDATE:
+        return "td" + m_time->getTime() + m_time->getWeekday() + m_time->getDayAndMonth();
+    case TILE_AGENDA:
+        return m_agendaWidget->eventCount() > 0
+                   ? ("a" + m_agendaWidget->eventWhen(0) + m_agendaWidget->eventTitle(0))
+                   : ("az" + m_agendaWidget->statusText());
     case TILE_WEATHER:
         return m_wxValid ? ("w" + m_weatherWidget->getModel().getCurrentTemperature(0) + m_weatherWidget->getModel().getCurrentIcon()) : "wload";
     case TILE_STOCK:
@@ -100,21 +119,17 @@ void Dashboard::renderOrb(int orb, int type, const String &config) {
     case TILE_DATE:
         renderDate(orb);
         break;
+    case TILE_TIMEDATE:
+        renderTimeDate(orb);
+        break;
     case TILE_WEATHER:
-        if (m_wxValid) {
-            m_sm->setFont(DEFAULT_FONT);
-            m_weatherWidget->singleWeatherDeg(orb); // baked-in themed temperature screen
-        } else {
-            renderMessage(orb, "WEATHER", "...");
-        }
+        renderWeather(orb);
         break;
     case TILE_STOCK:
-        if (m_stockModels[orb].getCurrentPrice() > 0) {
-            m_sm->setFont(DEFAULT_FONT);
-            m_stockWidget->displayStock(orb, m_stockModels[orb], TFT_BLACK, TFT_WHITE); // baked-in themed stock screen
-        } else {
-            renderMessage(orb, m_stockSym[orb].length() ? m_stockSym[orb] : "STOCK", "...");
-        }
+        renderStock(orb, orb);
+        break;
+    case TILE_AGENDA:
+        renderAgenda(orb);
         break;
     default:
         m_sm->selectScreen(orb);
@@ -151,4 +166,106 @@ void Dashboard::renderDate(int screen) {
     m_sm->drawFittedString(m_time->getWeekday(), ScreenCenterX, 78, 200, 44, Align::MiddleCenter);
     m_sm->setFontColor(TFT_WHITE);
     m_sm->drawFittedString(m_time->getDayAndMonth(), ScreenCenterX, ScreenCenterY + 34, 200, 56, Align::MiddleCenter);
+}
+
+void Dashboard::renderTimeDate(int screen) {
+    m_sm->selectScreen(screen);
+    m_sm->fillScreen(TFT_BLACK);
+    m_sm->setFont(DEFAULT_FONT);
+    m_sm->setFontColor(TFT_WHITE);
+    m_sm->drawCentreString(m_time->getTime(), ScreenCenterX, 96, 52);
+    m_sm->setFontColor(TFT_SKYBLUE);
+    m_sm->drawCentreString(m_time->getWeekday(), ScreenCenterX, 152, 20);
+    m_sm->setFontColor(TFT_LIGHTGREY);
+    m_sm->drawCentreString(m_time->getDayAndMonth(), ScreenCenterX, 184, 18);
+}
+
+void Dashboard::renderWeather(int screen) {
+    if (!m_wxValid) {
+        renderMessage(screen, "WEATHER", "...");
+        return;
+    }
+    WeatherDataModel &wx = m_weatherWidget->getModel();
+    m_sm->selectScreen(screen);
+    m_sm->fillScreen(TFT_BLACK);
+    // Current-conditions icon (240px source drawn at half size -> 120px), centred at top
+    m_weatherWidget->drawWeatherIcon(screen, wx.getCurrentIcon(), 60, 6, 2);
+    m_sm->setFont(DEFAULT_FONT);
+    // Big temperature
+    String unit = settings.getMetric() ? "°C" : "°F";
+    m_sm->setFontColor(TFT_WHITE);
+    m_sm->drawCentreString(wx.getCurrentTemperature(0) + unit, ScreenCenterX, 158, 40);
+    // High / Low footer
+    m_sm->setFontColor(TFT_LIGHTGREY);
+    m_sm->drawCentreString("H " + wx.getTodayHigh(0) + "   L " + wx.getTodayLow(0), ScreenCenterX, 200, 16);
+}
+
+void Dashboard::renderStock(int screen, int orb) {
+    if (m_stockModels[orb].getCurrentPrice() > 0) {
+        m_sm->setFont(DEFAULT_FONT);
+        m_stockWidget->displayStock(orb, m_stockModels[orb], TFT_BLACK, TFT_WHITE); // baked-in themed stock screen
+    } else {
+        renderMessage(screen, m_stockSym[orb].length() ? m_stockSym[orb] : "STOCK", "...");
+    }
+}
+
+void Dashboard::renderAgenda(int screen) {
+    m_sm->selectScreen(screen);
+    m_sm->fillScreen(TFT_BLACK);
+    m_sm->setFont(DEFAULT_FONT);
+    m_sm->setFontColor(TFT_SKYBLUE);
+    m_sm->drawCentreString("UP NEXT", ScreenCenterX, 44, 15);
+
+    if (m_agendaWidget->eventCount() == 0) {
+        m_sm->setFontColor(TFT_WHITE);
+        m_sm->drawFittedString(m_agendaWidget->statusText(), ScreenCenterX, ScreenCenterY + 15, 200, 90, Align::MiddleCenter);
+        return;
+    }
+
+    uint32_t accent = (m_agendaWidget->eventCal(0) == 2) ? TFT_ORANGE : TFT_SKYBLUE;
+    m_sm->setFontColor(accent);
+    m_sm->drawCentreString(m_agendaWidget->eventWhen(0), ScreenCenterX, 80, 16);
+
+    m_sm->setFontColor(TFT_WHITE);
+    String lines[3];
+    int n = wrapText(m_agendaWidget->eventTitle(0), 13, 3, lines);
+    const int lineH = 30;
+    int firstY = (ScreenCenterY + 28) - ((n - 1) * lineH) / 2;
+    for (int i = 0; i < n; i++) {
+        m_sm->drawCentreString(lines[i], ScreenCenterX, firstY + i * lineH, 20);
+    }
+}
+
+int Dashboard::wrapText(const String &text, int charsPerLine, int maxLines, String out[]) {
+    int lineCount = 0;
+    String remaining = text;
+    remaining.trim();
+    while (remaining.length() > 0 && lineCount < maxLines) {
+        if ((int) remaining.length() <= charsPerLine) {
+            out[lineCount++] = remaining;
+            remaining = "";
+            break;
+        }
+        int brk = -1;
+        for (int i = charsPerLine; i > 0; i--) {
+            if (remaining[i] == ' ') {
+                brk = i;
+                break;
+            }
+        }
+        if (brk <= 0) {
+            brk = charsPerLine;
+        }
+        out[lineCount++] = remaining.substring(0, brk);
+        remaining = remaining.substring(brk);
+        remaining.trim();
+    }
+    if (remaining.length() > 0 && lineCount > 0) {
+        String &last = out[lineCount - 1];
+        if ((int) last.length() > charsPerLine - 1) {
+            last = last.substring(0, charsPerLine - 1);
+        }
+        last += "…";
+    }
+    return lineCount;
 }

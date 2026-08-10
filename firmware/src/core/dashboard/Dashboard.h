@@ -3,6 +3,7 @@
 
 #include "GlobalTime.h"
 #include "ScreenManager.h"
+#include "agendawidget/AgendaWidget.h"
 #include "stockwidget/StockWidget.h"
 #include "weatherwidget/WeatherWidget.h"
 #include <Arduino.h>
@@ -14,6 +15,8 @@ enum OrbTileType {
     TILE_DATE = 2,
     TILE_WEATHER = 3,
     TILE_STOCK = 4,
+    TILE_TIMEDATE = 5, // time + date combined on one orb
+    TILE_AGENDA = 6,   // next upcoming calendar event ("Up Next")
 };
 
 // Renders each of the 5 orbs independently from its assigned tile (dashboard
@@ -33,6 +36,7 @@ private:
     GlobalTime *m_time;
     StockWidget *m_stockWidget;     // reused for its themed single-stock rendering
     WeatherWidget *m_weatherWidget; // reused for its themed weather rendering
+    AgendaWidget *m_agendaWidget;   // reused for the "Up Next" calendar fetch
 
     bool m_fullRedraw = true;
     String m_lastSig[5];
@@ -48,6 +52,10 @@ private:
     unsigned long m_stockPrev[5] = {0, 0, 0, 0, 0};
     const unsigned long m_stockDelay = 300000; // 5 min
 
+    // Agenda ("Up Next")
+    unsigned long m_agendaPrev = 0;
+    const unsigned long m_agendaDelay = 900000; // 15 min
+
     void fetchWeather();
     void fetchStock(int orb, const String &symbol);
 
@@ -55,7 +63,12 @@ private:
     void renderOrb(int orb, int type, const String &config);
     void renderClock(int screen);
     void renderDate(int screen);
+    void renderTimeDate(int screen);
+    void renderWeather(int screen);
+    void renderStock(int screen, int orb);
+    void renderAgenda(int screen);
     void renderMessage(int screen, const String &title, const String &msg);
+    int wrapText(const String &text, int charsPerLine, int maxLines, String out[]);
 };
 
 #endif // DASHBOARD_H

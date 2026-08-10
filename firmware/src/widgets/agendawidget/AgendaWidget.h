@@ -15,6 +15,14 @@ public:
     void buttonPressed(uint8_t buttonId, ButtonState state) override;
     String getName() override;
 
+    // Exposed so the per-orb dashboard "Up Next" tile can reuse the fetch
+    bool refresh() { return fetchAgenda(); }
+    int eventCount() const { return m_count; }
+    String eventWhen(int i) { return m_when[i]; }
+    String eventTitle(int i) { return m_title[i]; }
+    int eventCal(int i) { return m_cal[i]; }
+    String statusText() { return m_status; }
+
 private:
     static const int MAX_EVENTS = 5; // one per orb
 
