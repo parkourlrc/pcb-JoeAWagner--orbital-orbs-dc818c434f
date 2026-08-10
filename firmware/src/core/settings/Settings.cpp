@@ -126,3 +126,27 @@ String Settings::getCustomField() {
 void Settings::setCustomField(const String &v) {
     m_prefs.putString("custField", v);
 }
+
+bool Settings::getDashboardEnabled() {
+    return m_prefs.getBool("dashEn", false);
+}
+
+void Settings::setDashboardEnabled(bool enabled) {
+    m_prefs.putBool("dashEn", enabled);
+}
+
+int Settings::getOrbType(int orb) {
+    return m_prefs.getInt((String("orbType") + orb).c_str(), 0);
+}
+
+void Settings::setOrbType(int orb, int type) {
+    m_prefs.putInt((String("orbType") + orb).c_str(), type);
+}
+
+String Settings::getOrbConfig(int orb) {
+    return m_prefs.getString((String("orbCfg") + orb).c_str(), "");
+}
+
+void Settings::setOrbConfig(int orb, const String &config) {
+    m_prefs.putString((String("orbCfg") + orb).c_str(), config);
+}

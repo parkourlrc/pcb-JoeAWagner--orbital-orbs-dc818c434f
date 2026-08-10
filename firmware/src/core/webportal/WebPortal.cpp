@@ -93,6 +93,14 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   </div>
 
   <div class="card">
+    <h2>Per-orb dashboard</h2>
+    <label><input type="checkbox" id="dashEnabled"> Enable dashboard mode &mdash; each orb shows its own tile (stops the normal cycling)</label>
+    <div id="orbRows" style="margin-top:10px"></div>
+    <button class="save" onclick="saveDashboard()">Save &amp; apply</button>
+    <div id="dashMsg" style="margin-top:8px;color:#3fb950;font-size:.85rem;"></div>
+  </div>
+
+  <div class="card">
     <h2>Custom widget</h2>
     <label>Title</label>
     <input type="text" id="cTitle" placeholder="Custom">
@@ -149,7 +157,40 @@ function loadSettings(){
     document.getElementById('cText').value = d.customText;
     document.getElementById('cUrl').value = d.customUrl;
     document.getElementById('cField').value = d.customField;
+    buildOrbRows();
+    document.getElementById('dashEnabled').checked = d.dashEnabled;
+    for(var i=0;i<5;i++){
+      document.getElementById('orbType'+i).value = d.orbTypes[i];
+      document.getElementById('orbCfg'+i).value = d.orbConfigs[i];
+    }
   }).catch(()=>{});
+}
+var ORB_TYPES=[[0,'Off'],[1,'Clock'],[2,'Date'],[3,'Weather'],[4,'Stock']];
+function buildOrbRows(){
+  var c=document.getElementById('orbRows'); if(c.dataset.built) return; c.dataset.built='1';
+  var st='padding:8px;border-radius:8px;background:#0d1117;color:#e6edf3;border:1px solid #30363d';
+  for(var i=0;i<5;i++){
+    var row=document.createElement('div');
+    row.style.cssText='display:flex;gap:8px;align-items:center;margin:8px 0';
+    var sel='<select id="orbType'+i+'" style="'+st+'">';
+    ORB_TYPES.forEach(function(t){ sel+='<option value="'+t[0]+'">'+t[1]+'</option>'; });
+    sel+='</select>';
+    row.innerHTML='<span style="color:#8b949e;width:44px">Orb '+(i+1)+'</span>'+sel+
+      '<input type="text" id="orbCfg'+i+'" placeholder="symbol (stock)" style="'+st+';flex:1;min-width:0">';
+    c.appendChild(row);
+  }
+}
+function saveDashboard(){
+  var body=new URLSearchParams();
+  body.set('dashEnabled', document.getElementById('dashEnabled').checked);
+  for(var i=0;i<5;i++){
+    body.set('orbType'+i, document.getElementById('orbType'+i).value);
+    body.set('orbCfg'+i, document.getElementById('orbCfg'+i).value);
+  }
+  var msg=document.getElementById('dashMsg'); msg.textContent='Saving & applying...';
+  fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
+    .then(r=>r.json()).then(()=>{msg.textContent='Saved. Orbs updating.'; setTimeout(function(){msg.textContent='';},4000);})
+    .catch(()=>{msg.textContent='Save failed - try again.';});
 }
 function saveCustom(){
   var body = new URLSearchParams();
@@ -360,7 +401,21 @@ void WebPortal::handleGetSettings() {
     json += "\"customTitle\":\"" + jsonEscape(settings.getCustomTitle()) + "\",";
     json += "\"customText\":\"" + jsonEscape(settings.getCustomText()) + "\",";
     json += "\"customUrl\":\"" + jsonEscape(settings.getCustomUrl()) + "\",";
-    json += "\"customField\":\"" + jsonEscape(settings.getCustomField()) + "\"";
+    json += "\"customField\":\"" + jsonEscape(settings.getCustomField()) + "\",";
+    json += "\"dashEnabled\":" + String(settings.getDashboardEnabled() ? "true" : "false") + ",";
+    json += "\"orbTypes\":[";
+    for (int i = 0; i < 5; i++) {
+        json += String(settings.getOrbType(i));
+        if (i < 4)
+            json += ",";
+    }
+    json += "],\"orbConfigs\":[";
+    for (int i = 0; i < 5; i++) {
+        json += "\"" + jsonEscape(settings.getOrbConfig(i)) + "\"";
+        if (i < 4)
+            json += ",";
+    }
+    json += "]";
     json += "}";
     m_server.send(200, "application/json", json);
 }
@@ -392,6 +447,19 @@ void WebPortal::handleSaveSettings() {
     }
     if (m_server.hasArg("customField")) {
         settings.setCustomField(m_server.arg("customField"));
+    }
+    if (m_server.hasArg("dashEnabled")) {
+        settings.setDashboardEnabled(m_server.arg("dashEnabled") == "true");
+    }
+    for (int i = 0; i < 5; i++) {
+        String typeKey = "orbType" + String(i);
+        String cfgKey = "orbCfg" + String(i);
+        if (m_server.hasArg(typeKey)) {
+            settings.setOrbType(i, m_server.arg(typeKey).toInt());
+        }
+        if (m_server.hasArg(cfgKey)) {
+            settings.setOrbConfig(i, m_server.arg(cfgKey));
+        }
     }
     notifyChanged();
     m_server.send(200, "application/json", "{\"ok\":true}");

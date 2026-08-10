@@ -46,6 +46,15 @@ public:
     String getCustomField();
     void setCustomField(const String &v);
 
+    // Per-orb dashboard mode: when enabled, each of the 5 orbs shows its own
+    // assigned tile instead of the normal cycling widgets. orb index is 0-4.
+    bool getDashboardEnabled();
+    void setDashboardEnabled(bool enabled);
+    int getOrbType(int orb);              // see OrbTileType in Dashboard.h
+    void setOrbType(int orb, int type);
+    String getOrbConfig(int orb);         // e.g. a stock symbol for a stock tile
+    void setOrbConfig(int orb, const String &config);
+
 private:
     Preferences m_prefs;
 };

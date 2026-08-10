@@ -1,4 +1,5 @@
 #include "Button.h"
+#include "Dashboard.h"
 #include "GlobalTime.h"
 #include "ScreenManager.h"
 #include "Settings.h"
@@ -52,6 +53,7 @@ bool isConnected{true};
 ScreenManager *sm;
 WidgetSet *widgetSet;
 WebPortal *webPortal{nullptr};
+Dashboard *dashboard{nullptr};
 
 // Set to true by the web panel when a setting that affects fetched data
 // (weather/stocks/timezone) changes, so loop() can trigger a live refresh.
@@ -201,6 +203,7 @@ void setup() {
     wifiWidget->setup();
 
     globalTime = GlobalTime::getInstance();
+    dashboard = new Dashboard(sm, globalTime);
 
     widgetSet->add(new ClockWidget(*sm));
 #ifdef PARQET_PORTFOLIO_ID
@@ -289,30 +292,49 @@ void loop() {
         webPortal->handle();
         ArduinoOTA.handle();
 
-        // A setting affecting fetched data changed via the web panel -> refresh now
-        if (g_forceWidgetRefresh) {
-            g_forceWidgetRefresh = false;
-            widgetSet->forceUpdateAll();
-            widgetSet->setClearScreensOnDrawCurrent();
+        // Handle dashboard-mode transitions (entering/leaving clears all orbs)
+        bool dashMode = settings.getDashboardEnabled();
+        static bool wasDashMode = false;
+        if (dashMode != wasDashMode) {
+            wasDashMode = dashMode;
+            sm->fillAllScreens(TFT_BLACK);
+            if (dashMode) {
+                dashboard->invalidate();
+            } else {
+                widgetSet->setClearScreensOnDrawCurrent();
+            }
         }
 
-        // A live tweak (e.g. brightness) asked for a single lightweight redraw
-        if (g_redrawRequested) {
-            g_redrawRequested = false;
-            widgetSet->drawCurrent(true);
+        if (dashMode) {
+            // Per-orb dashboard: each orb independently shows its assigned tile
+            if (g_forceWidgetRefresh) {
+                g_forceWidgetRefresh = false;
+                dashboard->invalidate();
+            }
+            g_redrawRequested = false; // not used in dashboard mode
+            globalTime->updateTime();
+            dashboard->update();
+            dashboard->draw();
+        } else {
+            // Normal cycling widgets
+            if (g_forceWidgetRefresh) {
+                g_forceWidgetRefresh = false;
+                widgetSet->forceUpdateAll();
+                widgetSet->setClearScreensOnDrawCurrent();
+            }
+            if (g_redrawRequested) {
+                g_redrawRequested = false;
+                widgetSet->drawCurrent(true);
+            }
+            if (!widgetSet->initialUpdateDone()) {
+                widgetSet->initializeAllWidgetsData();
+            }
+            globalTime->updateTime();
+            checkButtons();
+            widgetSet->updateCurrent();
+            widgetSet->updateBrightnessByTime(globalTime->getHour24());
+            widgetSet->drawCurrent();
+            checkCycleWidgets();
         }
-
-        if (!widgetSet->initialUpdateDone()) {
-            widgetSet->initializeAllWidgetsData();
-        }
-        globalTime->updateTime();
-
-        checkButtons();
-
-        widgetSet->updateCurrent();
-        widgetSet->updateBrightnessByTime(globalTime->getHour24());
-        widgetSet->drawCurrent();
-
-        checkCycleWidgets();
     }
 }
