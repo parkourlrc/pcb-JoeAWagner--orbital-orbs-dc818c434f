@@ -1,6 +1,7 @@
 #include "WebPortal.h"
 #include "Settings.h"
 #include "version.h"
+#include <ArduinoJson.h>
 #include <Update.h>
 #include <WiFi.h>
 
@@ -141,6 +142,14 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   </div>
 
   <div class="card">
+    <h2>Backup &amp; restore</h2>
+    <button class="save secondary" onclick="exportSettings()">Download settings</button>
+    <label style="margin-top:12px">Restore from a settings file</label>
+    <input type="file" id="brFile" accept=".json,application/json" onchange="importSettings(event)">
+    <div id="brMsg" style="margin-top:8px;color:#3fb950;font-size:.85rem;"></div>
+  </div>
+
+  <div class="card">
     <h2>Firmware update (OTA)</h2>
     <label>Upload a new firmware .bin to flash over WiFi (no USB needed)</label>
     <input type="file" id="fwFile" accept=".bin">
@@ -274,6 +283,20 @@ function saveSettings(){
       setTimeout(function(){msg.textContent='';}, 4000); })
     .catch(()=>{ msg.textContent='Save failed - try again.'; });
 }
+function exportSettings(){ window.location='/api/export'; }
+function importSettings(ev){
+  var f=ev.target.files[0]; if(!f) return;
+  var msg=document.getElementById('brMsg'); msg.textContent='Importing...';
+  var r=new FileReader();
+  r.onload=function(){
+    fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:r.result})
+      .then(x=>x.json()).then(function(res){
+        msg.textContent = res.ok ? 'Imported! Reloading...' : 'Import failed.';
+        if(res.ok) setTimeout(function(){location.reload();},1500);
+      }).catch(function(){ msg.textContent='Import failed - check the file.'; });
+  };
+  r.readAsText(f);
+}
 function uploadFw(){
   var f=document.getElementById('fwFile').files[0];
   var msg=document.getElementById('fwMsg');
@@ -312,6 +335,8 @@ void WebPortal::begin() {
     m_server.on("/api/cycle", HTTP_POST, [this]() { handleCycle(); });
     m_server.on("/api/settings", HTTP_GET, [this]() { handleGetSettings(); });
     m_server.on("/api/settings", HTTP_POST, [this]() { handleSaveSettings(); });
+    m_server.on("/api/export", HTTP_GET, [this]() { handleExport(); });
+    m_server.on("/api/import", HTTP_POST, [this]() { handleImport(); });
 
     // Over-the-air firmware update: browser POSTs a .bin to /update
     m_server.on(
@@ -531,6 +556,106 @@ void WebPortal::handleSaveSettings() {
     }
     if (m_server.hasArg("nightBrightness")) {
         settings.setNightBrightness(m_server.arg("nightBrightness").toInt());
+    }
+    notifyChanged();
+    m_server.send(200, "application/json", "{\"ok\":true}");
+}
+
+void WebPortal::handleExport() {
+    String j = "{";
+    j += "\"brightness\":" + String(settings.getBrightness()) + ",";
+    j += "\"cycleDelay\":" + String(settings.getCycleDelaySeconds()) + ",";
+    j += "\"weatherLocation\":\"" + jsonEscape(settings.getWeatherLocation()) + "\",";
+    j += "\"metric\":" + String(settings.getMetric() ? "true" : "false") + ",";
+    j += "\"stocks\":\"" + jsonEscape(settings.getStockList()) + "\",";
+    j += "\"timezone\":\"" + jsonEscape(settings.getTimezoneLocation()) + "\",";
+    j += "\"format24\":" + String(settings.getFormat24Hour() ? "true" : "false") + ",";
+    j += "\"customTitle\":\"" + jsonEscape(settings.getCustomTitle()) + "\",";
+    j += "\"customText\":\"" + jsonEscape(settings.getCustomText()) + "\",";
+    j += "\"customUrl\":\"" + jsonEscape(settings.getCustomUrl()) + "\",";
+    j += "\"customField\":\"" + jsonEscape(settings.getCustomField()) + "\",";
+    j += "\"calendarUrl\":\"" + jsonEscape(settings.getCalendarUrl()) + "\",";
+    j += "\"dashEnabled\":" + String(settings.getDashboardEnabled() ? "true" : "false") + ",";
+    j += "\"nightEnabled\":" + String(settings.getNightEnabled() ? "true" : "false") + ",";
+    j += "\"nightStart\":" + String(settings.getNightStartHour()) + ",";
+    j += "\"nightEnd\":" + String(settings.getNightEndHour()) + ",";
+    j += "\"nightBrightness\":" + String(settings.getNightBrightness()) + ",";
+    j += "\"orbTypes\":[";
+    for (int i = 0; i < 5; i++) {
+        j += String(settings.getOrbType(i));
+        if (i < 4)
+            j += ",";
+    }
+    j += "],\"orbConfigs\":[";
+    for (int i = 0; i < 5; i++) {
+        j += "\"" + jsonEscape(settings.getOrbConfig(i)) + "\"";
+        if (i < 4)
+            j += ",";
+    }
+    j += "]}";
+    m_server.sendHeader("Content-Disposition", "attachment; filename=orbs-settings.json");
+    m_server.send(200, "application/json", j);
+}
+
+void WebPortal::handleImport() {
+    if (!m_server.hasArg("plain")) {
+        m_server.send(400, "text/plain", "no body");
+        return;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, m_server.arg("plain"))) {
+        m_server.send(400, "text/plain", "bad json");
+        return;
+    }
+    if (!doc["brightness"].isNull())
+        settings.setBrightness(doc["brightness"].as<int>());
+    if (!doc["cycleDelay"].isNull())
+        settings.setCycleDelaySeconds(doc["cycleDelay"].as<int>());
+    if (!doc["weatherLocation"].isNull())
+        settings.setWeatherLocation(doc["weatherLocation"].as<String>());
+    if (!doc["metric"].isNull())
+        settings.setMetric(doc["metric"].as<bool>());
+    if (!doc["stocks"].isNull())
+        settings.setStockList(doc["stocks"].as<String>());
+    if (!doc["timezone"].isNull())
+        settings.setTimezoneLocation(doc["timezone"].as<String>());
+    if (!doc["format24"].isNull())
+        settings.setFormat24Hour(doc["format24"].as<bool>());
+    if (!doc["customTitle"].isNull())
+        settings.setCustomTitle(doc["customTitle"].as<String>());
+    if (!doc["customText"].isNull())
+        settings.setCustomText(doc["customText"].as<String>());
+    if (!doc["customUrl"].isNull())
+        settings.setCustomUrl(doc["customUrl"].as<String>());
+    if (!doc["customField"].isNull())
+        settings.setCustomField(doc["customField"].as<String>());
+    if (!doc["calendarUrl"].isNull())
+        settings.setCalendarUrl(doc["calendarUrl"].as<String>());
+    if (!doc["dashEnabled"].isNull())
+        settings.setDashboardEnabled(doc["dashEnabled"].as<bool>());
+    if (!doc["nightEnabled"].isNull())
+        settings.setNightEnabled(doc["nightEnabled"].as<bool>());
+    if (!doc["nightStart"].isNull())
+        settings.setNightStartHour(doc["nightStart"].as<int>());
+    if (!doc["nightEnd"].isNull())
+        settings.setNightEndHour(doc["nightEnd"].as<int>());
+    if (!doc["nightBrightness"].isNull())
+        settings.setNightBrightness(doc["nightBrightness"].as<int>());
+    if (doc["orbTypes"].is<JsonArray>()) {
+        int i = 0;
+        for (JsonVariant v : doc["orbTypes"].as<JsonArray>()) {
+            if (i < 5)
+                settings.setOrbType(i, v.as<int>());
+            i++;
+        }
+    }
+    if (doc["orbConfigs"].is<JsonArray>()) {
+        int i = 0;
+        for (JsonVariant v : doc["orbConfigs"].as<JsonArray>()) {
+            if (i < 5)
+                settings.setOrbConfig(i, v.as<String>());
+            i++;
+        }
     }
     notifyChanged();
     m_server.send(200, "application/json", "{\"ok\":true}");

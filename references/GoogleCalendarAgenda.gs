@@ -23,6 +23,16 @@
  * ────────────────────────────────────────────────────────────────────────────
  */
 
+// Friendly day label: "Today", "Tomorrow", or the weekday ("Mon").
+function dayLabel(start, tz, now) {
+  var d = Utilities.formatDate(start, tz, "yyyy-MM-dd");
+  var today = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  var tomorrow = Utilities.formatDate(new Date(now.getTime() + 86400000), tz, "yyyy-MM-dd");
+  if (d === today) { return "Today"; }
+  if (d === tomorrow) { return "Tomorrow"; }
+  return Utilities.formatDate(start, tz, "EEE");
+}
+
 function doGet() {
   // Which calendars to include. Add/remove entries as needed.
   var CALENDAR_IDS = [
@@ -44,9 +54,17 @@ function doGet() {
     for (var i = 0; i < events.length; i++) {
       var e = events[i];
       var start = e.getStartTime();
-      var when = e.isAllDayEvent()
-        ? Utilities.formatDate(start, tz, "EEE") + " all day"
-        : Utilities.formatDate(start, tz, "EEE h:mm a");
+      var when;
+      if (e.isAllDayEvent()) {
+        when = dayLabel(start, tz, now) + " all day";
+      } else {
+        var mins = Math.round((start.getTime() - now.getTime()) / 60000);
+        if (mins >= 0 && mins < 60) {
+          when = (mins <= 1) ? "now" : ("in " + mins + " min");
+        } else {
+          when = dayLabel(start, tz, now) + " " + Utilities.formatDate(start, tz, "h:mm a");
+        }
+      }
       all.push({ start: start.getTime(), when: when, title: e.getTitle(), cal: c + 1 });
     }
   }

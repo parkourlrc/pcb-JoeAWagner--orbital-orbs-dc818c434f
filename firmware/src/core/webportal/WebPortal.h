@@ -44,6 +44,8 @@ private:
     void handleCycle();
     void handleGetSettings();
     void handleSaveSettings();
+    void handleExport();
+    void handleImport();
     void notifyChanged();
 };
 
