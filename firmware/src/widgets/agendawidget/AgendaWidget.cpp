@@ -73,16 +73,66 @@ void AgendaWidget::update(bool force) {
     m_changed = true;
 }
 
+// Word-wrap text into at most maxLines lines of about charsPerLine characters,
+// breaking on spaces. A too-long result gets an ellipsis on the last line.
+static int wrapText(const String &text, int charsPerLine, int maxLines, String out[]) {
+    int lineCount = 0;
+    String remaining = text;
+    remaining.trim();
+    while (remaining.length() > 0 && lineCount < maxLines) {
+        if ((int) remaining.length() <= charsPerLine) {
+            out[lineCount++] = remaining;
+            remaining = "";
+            break;
+        }
+        int brk = -1;
+        for (int i = charsPerLine; i > 0; i--) {
+            if (remaining[i] == ' ') {
+                brk = i;
+                break;
+            }
+        }
+        if (brk <= 0) {
+            brk = charsPerLine; // no space found - hard break
+        }
+        out[lineCount++] = remaining.substring(0, brk);
+        remaining = remaining.substring(brk);
+        remaining.trim();
+    }
+    if (remaining.length() > 0 && lineCount > 0) {
+        String &last = out[lineCount - 1];
+        if ((int) last.length() > charsPerLine - 1) {
+            last = last.substring(0, charsPerLine - 1);
+        }
+        last += "…"; // ellipsis
+    }
+    return lineCount;
+}
+
 void AgendaWidget::drawEventOrb(int screen, int index) {
     m_manager.selectScreen(screen);
     m_manager.fillScreen(TFT_BLACK);
     m_manager.setFont(DEFAULT_FONT);
-    // Accent the time line by which calendar the event came from
+
+    // "when" line - fixed size so every orb matches
     uint32_t accent = (m_cal[index] == 2) ? TFT_ORANGE : TFT_SKYBLUE;
     m_manager.setFontColor(accent);
-    m_manager.drawFittedString(m_when[index], ScreenCenterX, 55, 210, 40, Align::MiddleCenter);
+    m_manager.drawCentreString(m_when[index], ScreenCenterX, 60, 18);
+
+    // title - fixed size, word-wrapped and vertically centered in the lower area
     m_manager.setFontColor(TFT_WHITE);
-    m_manager.drawFittedString(m_title[index], ScreenCenterX, ScreenCenterY + 25, 210, 110, Align::MiddleCenter);
+    const int titleFont = 22;
+    const int lineH = 32;
+    String lines[3];
+    int n = wrapText(m_title[index], 13, 3, lines);
+    if (n == 0) {
+        return;
+    }
+    int centreY = ScreenCenterY + 22;
+    int firstY = centreY - ((n - 1) * lineH) / 2;
+    for (int i = 0; i < n; i++) {
+        m_manager.drawCentreString(lines[i], ScreenCenterX, firstY + i * lineH, titleFont);
+    }
 }
 
 void AgendaWidget::draw(bool force) {
