@@ -121,6 +121,7 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
     <h2>Per-orb dashboard</h2>
     <label><input type="checkbox" id="dashEnabled"> Enable dashboard mode &mdash; each orb shows its own tile (stops the normal cycling)</label>
     <div id="orbRows" style="margin-top:10px"></div>
+    <div style="margin-top:6px;color:#8b949e;font-size:.78rem">config field: <b>Stock</b> = symbol (AAPL) &middot; <b>Custom</b> = text or a URL &middot; <b>Countdown</b> = Label|YYYY-MM-DD</div>
     <button class="save" onclick="saveDashboard()">Save &amp; apply</button>
     <div id="dashMsg" style="margin-top:8px;color:#3fb950;font-size:.85rem;"></div>
   </div>
@@ -196,7 +197,7 @@ function loadSettings(){
     }
   }).catch(()=>{});
 }
-var ORB_TYPES=[[0,'Off'],[1,'Clock'],[2,'Date'],[5,'Clock+Date'],[3,'Weather'],[4,'Stock'],[6,'Up Next']];
+var ORB_TYPES=[[0,'Off'],[1,'Clock'],[2,'Date'],[5,'Clock+Date'],[3,'Weather'],[4,'Stock'],[6,'Up Next'],[7,'Custom'],[8,'Countdown']];
 function buildOrbRows(){
   var c=document.getElementById('orbRows'); if(c.dataset.built) return; c.dataset.built='1';
   var st='padding:8px;border-radius:8px;background:#0d1117;color:#e6edf3;border:1px solid #30363d';
@@ -207,7 +208,7 @@ function buildOrbRows(){
     ORB_TYPES.forEach(function(t){ sel+='<option value="'+t[0]+'">'+t[1]+'</option>'; });
     sel+='</select>';
     row.innerHTML='<span style="color:#8b949e;width:44px">Orb '+(i+1)+'</span>'+sel+
-      '<input type="text" id="orbCfg'+i+'" placeholder="symbol (stock)" style="'+st+';flex:1;min-width:0">';
+      '<input type="text" id="orbCfg'+i+'" placeholder="config" style="'+st+';flex:1;min-width:0">';
     c.appendChild(row);
   }
 }

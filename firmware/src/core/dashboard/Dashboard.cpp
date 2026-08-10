@@ -3,6 +3,7 @@
 #include "Settings.h"
 #include "Utils.h"
 #include <Arduino.h>
+#include <HTTPClient.h>
 
 Dashboard::Dashboard(ScreenManager *sm, GlobalTime *time) : m_sm(sm), m_time(time) {
     m_stockWidget = new StockWidget(*sm);
@@ -57,6 +58,13 @@ void Dashboard::update() {
                 fetchStock(orb, cfg);
             }
         }
+        if (type == TILE_CUSTOM && cfg.startsWith("http")) {
+            bool changed = (cfg != m_customCfg[orb]);
+            bool stale = (m_customPrev[orb] == 0) || (millis() - m_customPrev[orb] >= m_customDelay);
+            if (changed || stale) {
+                fetchCustom(orb, cfg);
+            }
+        }
     }
     if (needWeather) {
         bool stale = (!m_wxValid) || (m_wxPrev == 0) || (millis() - m_wxPrev >= m_wxDelay);
@@ -93,6 +101,10 @@ String Dashboard::orbSignature(int orb, int type, const String &config) {
         return m_stockModels[orb].getCurrentPrice() > 0
                    ? ("s" + config + m_stockModels[orb].getCurrentPrice(2) + m_stockModels[orb].getPercentChange(2))
                    : ("sload" + config);
+    case TILE_CUSTOM:
+        return "cu" + config + (config.startsWith("http") ? m_customVal[orb] : "");
+    case TILE_COUNTDOWN:
+        return "cd" + config + m_time->getDayAndMonth();
     default:
         return "off";
     }
@@ -130,6 +142,12 @@ void Dashboard::renderOrb(int orb, int type, const String &config) {
         break;
     case TILE_AGENDA:
         renderAgenda(orb);
+        break;
+    case TILE_CUSTOM:
+        renderCustom(orb, orb, config);
+        break;
+    case TILE_COUNTDOWN:
+        renderCountdown(orb, config);
         break;
     default:
         m_sm->selectScreen(orb);
@@ -233,6 +251,99 @@ void Dashboard::renderAgenda(int screen) {
     int firstY = (ScreenCenterY + 28) - ((n - 1) * lineH) / 2;
     for (int i = 0; i < n; i++) {
         m_sm->drawCentreString(lines[i], ScreenCenterX, firstY + i * lineH, 20);
+    }
+}
+
+void Dashboard::fetchCustom(int orb, const String &url) {
+    m_customCfg[orb] = url;
+    m_customPrev[orb] = millis();
+    HTTPClient http;
+    http.begin(url);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    int code = http.GET();
+    if (code == HTTP_CODE_OK) {
+        String body = http.getString();
+        body.trim();
+        if (body.length() > 140) {
+            body = body.substring(0, 140);
+        }
+        m_customVal[orb] = body;
+    } else {
+        m_customVal[orb] = "err " + String(code);
+    }
+    http.end();
+}
+
+void Dashboard::renderCustom(int screen, int orb, const String &config) {
+    m_sm->selectScreen(screen);
+    m_sm->fillScreen(TFT_BLACK);
+    m_sm->setFont(DEFAULT_FONT);
+    String val = config.startsWith("http") ? m_customVal[orb] : config;
+    if (val.length() == 0) {
+        val = "(set in panel)";
+    }
+    m_sm->setFontColor(TFT_WHITE);
+    String lines[4];
+    int n = wrapText(val, 12, 4, lines);
+    const int lineH = 30;
+    int firstY = ScreenCenterY - ((n - 1) * lineH) / 2;
+    for (int i = 0; i < n; i++) {
+        m_sm->drawCentreString(lines[i], ScreenCenterX, firstY + i * lineH, 22);
+    }
+}
+
+// Julian Day Number - lets us diff two calendar dates without timezone math.
+static long julianDay(int y, int m, int d) {
+    long a = (14 - m) / 12;
+    long yy = y + 4800 - a;
+    long mm = m + 12 * a - 3;
+    return d + (153 * mm + 2) / 5 + 365L * yy + yy / 4 - yy / 100 + yy / 400 - 32045;
+}
+
+void Dashboard::renderCountdown(int screen, const String &config) {
+    m_sm->selectScreen(screen);
+    m_sm->fillScreen(TFT_BLACK);
+    m_sm->setFont(DEFAULT_FONT);
+
+    int bar = config.indexOf('|');
+    String label = (bar > 0) ? config.substring(0, bar) : "Countdown";
+    String dateStr = (bar >= 0) ? config.substring(bar + 1) : config;
+    dateStr.trim();
+
+    m_sm->setFontColor(TFT_SKYBLUE);
+    m_sm->drawFittedString(label, ScreenCenterX, 58, 200, 40, Align::MiddleCenter);
+
+    int y = dateStr.substring(0, 4).toInt();
+    int mo = dateStr.substring(5, 7).toInt();
+    int d = dateStr.substring(8, 10).toInt();
+    if (y < 2020 || mo < 1 || mo > 12 || d < 1 || d > 31) {
+        m_sm->setFontColor(TFT_WHITE);
+        m_sm->drawFittedString("Label|YYYY-MM-DD", ScreenCenterX, ScreenCenterY + 30, 210, 80, Align::MiddleCenter);
+        return;
+    }
+    if (m_time->getYear() < 2020) {
+        m_sm->setFontColor(TFT_WHITE);
+        m_sm->drawCentreString("...", ScreenCenterX, ScreenCenterY + 20, 40);
+        return;
+    }
+
+    long days = julianDay(y, mo, d) - julianDay(m_time->getYear(), m_time->getMonth(), m_time->getDay());
+    String big, sub;
+    if (days == 0) {
+        big = "Today";
+    } else if (days > 0) {
+        big = String(days);
+        sub = (days == 1) ? "day" : "days";
+    } else {
+        big = String(-days);
+        sub = (days == -1) ? "day ago" : "days ago";
+    }
+
+    m_sm->setFontColor(TFT_WHITE);
+    m_sm->drawCentreString(big, ScreenCenterX, 145, 54);
+    if (sub.length() > 0) {
+        m_sm->setFontColor(TFT_LIGHTGREY);
+        m_sm->drawCentreString(sub, ScreenCenterX, 196, 20);
     }
 }
 

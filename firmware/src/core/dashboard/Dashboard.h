@@ -17,6 +17,8 @@ enum OrbTileType {
     TILE_STOCK = 4,
     TILE_TIMEDATE = 5, // time + date combined on one orb
     TILE_AGENDA = 6,   // next upcoming calendar event ("Up Next")
+    TILE_CUSTOM = 7,   // static text, or a value fetched from a URL in the config
+    TILE_COUNTDOWN = 8, // days until a date; config is "Label|YYYY-MM-DD"
 };
 
 // Renders each of the 5 orbs independently from its assigned tile (dashboard
@@ -56,8 +58,15 @@ private:
     unsigned long m_agendaPrev = 0;
     const unsigned long m_agendaDelay = 900000; // 15 min
 
+    // Custom tiles that fetch from a URL (per orb)
+    String m_customVal[5];
+    String m_customCfg[5];
+    unsigned long m_customPrev[5] = {0, 0, 0, 0, 0};
+    const unsigned long m_customDelay = 300000; // 5 min
+
     void fetchWeather();
     void fetchStock(int orb, const String &symbol);
+    void fetchCustom(int orb, const String &url);
 
     String orbSignature(int orb, int type, const String &config);
     void renderOrb(int orb, int type, const String &config);
@@ -67,6 +76,8 @@ private:
     void renderWeather(int screen);
     void renderStock(int screen, int orb);
     void renderAgenda(int screen);
+    void renderCustom(int screen, int orb, const String &config);
+    void renderCountdown(int screen, const String &config);
     void renderMessage(int screen, const String &title, const String &msg);
     int wrapText(const String &text, int charsPerLine, int maxLines, String out[]);
 };
