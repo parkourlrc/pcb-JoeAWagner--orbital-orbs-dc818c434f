@@ -55,6 +55,10 @@ public:
     String getOrbConfig(int orb);         // e.g. a stock symbol for a stock tile
     void setOrbConfig(int orb, const String &config);
 
+    // URL of the Google Apps Script web app that returns upcoming events as JSON
+    String getCalendarUrl();
+    void setCalendarUrl(const String &url);
+
 private:
     Preferences m_prefs;
 };

@@ -31,6 +31,22 @@ panel and over-the-air (OTA) updates** added on top.
    The orbs show their IP when connected — open it in a browser for the control panel.
 4. All future updates can go **over the air** — no cable needed.
 
+## Google Calendar agenda
+
+The **Agenda** widget shows your next few events, one per orb, merged from one
+or more Google calendars. Because full OAuth on an ESP32 is impractical, it uses
+a tiny Google Apps Script that runs as you and returns your events as JSON:
+
+1. Follow the setup steps in [`references/GoogleCalendarAgenda.gs`](references/GoogleCalendarAgenda.gs)
+   (paste it into [script.google.com](https://script.google.com), list your calendar
+   IDs, deploy as a Web app, authorize).
+2. Paste the deployed Web-app URL into the control panel under **Calendar / Agenda**.
+3. Cycle to the **Agenda** widget. Events from the second calendar are tinted
+   differently so you can tell them apart.
+
+Treat that Web-app URL like a password — it exposes your event data, so keep it
+out of anything public.
+
 Everything below is the original Info Orbs documentation. Full credit to
 [brett.tech](https://brett.tech/) for the project and to
 [HackerBoxes](https://hackerboxes.com/) for the Orbital hardware.

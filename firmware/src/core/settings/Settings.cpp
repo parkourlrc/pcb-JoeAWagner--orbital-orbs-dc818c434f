@@ -150,3 +150,11 @@ String Settings::getOrbConfig(int orb) {
 void Settings::setOrbConfig(int orb, const String &config) {
     m_prefs.putString((String("orbCfg") + orb).c_str(), config);
 }
+
+String Settings::getCalendarUrl() {
+    return m_prefs.getString("calUrl", "");
+}
+
+void Settings::setCalendarUrl(const String &url) {
+    m_prefs.putString("calUrl", url);
+}

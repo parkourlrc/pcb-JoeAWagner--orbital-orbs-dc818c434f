@@ -8,6 +8,7 @@
 #include "WidgetSet.h"
 #include "version.h"
 #include <ArduinoOTA.h>
+#include "agendawidget/AgendaWidget.h"
 #include "clockwidget/ClockWidget.h"
 #include "config_helper.h"
 #include "customwidget/CustomWidget.h"
@@ -214,6 +215,7 @@ void setup() {
 #endif
     widgetSet->add(new WeatherWidget(*sm));
     widgetSet->add(new CustomWidget(*sm));
+    widgetSet->add(new AgendaWidget(*sm));
 #ifdef WEB_DATA_WIDGET_URL
     widgetSet->add(new WebDataWidget(*sm, WEB_DATA_WIDGET_URL));
 #endif

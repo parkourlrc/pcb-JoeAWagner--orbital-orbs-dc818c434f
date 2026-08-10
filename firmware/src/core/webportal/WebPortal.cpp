@@ -93,6 +93,15 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   </div>
 
   <div class="card">
+    <h2>Calendar / Agenda</h2>
+    <label>Google Apps Script web-app URL (returns your events as JSON)</label>
+    <input type="text" id="calUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    <button class="save" onclick="saveCalendar()">Save &amp; apply</button>
+    <div id="calMsg" style="margin-top:8px;color:#3fb950;font-size:.85rem;"></div>
+    <div style="margin-top:8px;color:#8b949e;font-size:.8rem">Cycle to the "Agenda" widget to see your next events, one per orb. Setup steps are in the project README.</div>
+  </div>
+
+  <div class="card">
     <h2>Per-orb dashboard</h2>
     <label><input type="checkbox" id="dashEnabled"> Enable dashboard mode &mdash; each orb shows its own tile (stops the normal cycling)</label>
     <div id="orbRows" style="margin-top:10px"></div>
@@ -157,6 +166,7 @@ function loadSettings(){
     document.getElementById('cText').value = d.customText;
     document.getElementById('cUrl').value = d.customUrl;
     document.getElementById('cField').value = d.customField;
+    document.getElementById('calUrl').value = d.calendarUrl;
     buildOrbRows();
     document.getElementById('dashEnabled').checked = d.dashEnabled;
     for(var i=0;i<5;i++){
@@ -179,6 +189,14 @@ function buildOrbRows(){
       '<input type="text" id="orbCfg'+i+'" placeholder="symbol (stock)" style="'+st+';flex:1;min-width:0">';
     c.appendChild(row);
   }
+}
+function saveCalendar(){
+  var body=new URLSearchParams();
+  body.set('calendarUrl', document.getElementById('calUrl').value);
+  var msg=document.getElementById('calMsg'); msg.textContent='Saving & refreshing...';
+  fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
+    .then(r=>r.json()).then(()=>{msg.textContent='Saved. Switch to the Agenda widget.'; setTimeout(function(){msg.textContent='';},5000);})
+    .catch(()=>{msg.textContent='Save failed - try again.';});
 }
 function saveDashboard(){
   var body=new URLSearchParams();
@@ -415,7 +433,8 @@ void WebPortal::handleGetSettings() {
         if (i < 4)
             json += ",";
     }
-    json += "]";
+    json += "],";
+    json += "\"calendarUrl\":\"" + jsonEscape(settings.getCalendarUrl()) + "\"";
     json += "}";
     m_server.send(200, "application/json", json);
 }
@@ -460,6 +479,9 @@ void WebPortal::handleSaveSettings() {
         if (m_server.hasArg(cfgKey)) {
             settings.setOrbConfig(i, m_server.arg(cfgKey));
         }
+    }
+    if (m_server.hasArg("calendarUrl")) {
+        settings.setCalendarUrl(m_server.arg("calendarUrl"));
     }
     notifyChanged();
     m_server.send(200, "application/json", "{\"ok\":true}");
