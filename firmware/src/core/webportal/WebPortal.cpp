@@ -72,6 +72,22 @@ static const char INDEX_HTML[] PROGMEM = R"HTML(
   </div>
 
   <div class="card">
+    <h2>Night mode</h2>
+    <label><input type="checkbox" id="nightEnabled"> Dim the orbs overnight</label>
+    <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
+      <span style="color:#8b949e">From</span>
+      <input type="number" id="nightStart" min="0" max="23" style="width:70px">
+      <span style="color:#8b949e">to</span>
+      <input type="number" id="nightEnd" min="0" max="23" style="width:70px">
+      <span style="color:#8b949e">(24h)</span>
+    </div>
+    <label style="margin-top:12px">Night brightness (0 = orbs off)</label>
+    <input type="range" min="0" max="255" id="nightBrightness">
+    <button class="save" onclick="saveNight()">Save</button>
+    <div id="nightMsg" style="margin-top:8px;color:#3fb950;font-size:.85rem;"></div>
+  </div>
+
+  <div class="card">
     <h2>Auto-rotate widgets</h2>
     <label>Seconds between widgets (0 = off, use the buttons)</label>
     <input type="number" min="0" max="3600" id="cycleInput">
@@ -167,6 +183,11 @@ function loadSettings(){
     document.getElementById('cUrl').value = d.customUrl;
     document.getElementById('cField').value = d.customField;
     document.getElementById('calUrl').value = d.calendarUrl;
+    document.getElementById('nightEnabled').checked = d.nightEnabled;
+    document.getElementById('nightStart').value = d.nightStart;
+    document.getElementById('nightEnd').value = d.nightEnd;
+    if(document.activeElement!==document.getElementById('nightBrightness'))
+      document.getElementById('nightBrightness').value = d.nightBrightness;
     buildOrbRows();
     document.getElementById('dashEnabled').checked = d.dashEnabled;
     for(var i=0;i<5;i++){
@@ -189,6 +210,17 @@ function buildOrbRows(){
       '<input type="text" id="orbCfg'+i+'" placeholder="symbol (stock)" style="'+st+';flex:1;min-width:0">';
     c.appendChild(row);
   }
+}
+function saveNight(){
+  var body=new URLSearchParams();
+  body.set('nightEnabled', document.getElementById('nightEnabled').checked);
+  body.set('nightStart', document.getElementById('nightStart').value);
+  body.set('nightEnd', document.getElementById('nightEnd').value);
+  body.set('nightBrightness', document.getElementById('nightBrightness').value);
+  var msg=document.getElementById('nightMsg'); msg.textContent='Saving...';
+  fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()})
+    .then(r=>r.json()).then(()=>{msg.textContent='Saved.'; setTimeout(function(){msg.textContent='';},4000);})
+    .catch(()=>{msg.textContent='Save failed.';});
 }
 function saveCalendar(){
   var body=new URLSearchParams();
@@ -434,7 +466,11 @@ void WebPortal::handleGetSettings() {
             json += ",";
     }
     json += "],";
-    json += "\"calendarUrl\":\"" + jsonEscape(settings.getCalendarUrl()) + "\"";
+    json += "\"calendarUrl\":\"" + jsonEscape(settings.getCalendarUrl()) + "\",";
+    json += "\"nightEnabled\":" + String(settings.getNightEnabled() ? "true" : "false") + ",";
+    json += "\"nightStart\":" + String(settings.getNightStartHour()) + ",";
+    json += "\"nightEnd\":" + String(settings.getNightEndHour()) + ",";
+    json += "\"nightBrightness\":" + String(settings.getNightBrightness());
     json += "}";
     m_server.send(200, "application/json", json);
 }
@@ -482,6 +518,18 @@ void WebPortal::handleSaveSettings() {
     }
     if (m_server.hasArg("calendarUrl")) {
         settings.setCalendarUrl(m_server.arg("calendarUrl"));
+    }
+    if (m_server.hasArg("nightEnabled")) {
+        settings.setNightEnabled(m_server.arg("nightEnabled") == "true");
+    }
+    if (m_server.hasArg("nightStart")) {
+        settings.setNightStartHour(m_server.arg("nightStart").toInt());
+    }
+    if (m_server.hasArg("nightEnd")) {
+        settings.setNightEndHour(m_server.arg("nightEnd").toInt());
+    }
+    if (m_server.hasArg("nightBrightness")) {
+        settings.setNightBrightness(m_server.arg("nightBrightness").toInt());
     }
     notifyChanged();
     m_server.send(200, "application/json", "{\"ok\":true}");

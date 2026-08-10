@@ -59,6 +59,17 @@ public:
     String getCalendarUrl();
     void setCalendarUrl(const String &url);
 
+    // Night mode: between the start and end hour, force a lower brightness
+    // (0 = orbs effectively off). Handles wrapping past midnight.
+    bool getNightEnabled();
+    void setNightEnabled(bool enabled);
+    int getNightStartHour();
+    void setNightStartHour(int hour);
+    int getNightEndHour();
+    void setNightEndHour(int hour);
+    int getNightBrightness();
+    void setNightBrightness(int brightness);
+
 private:
     Preferences m_prefs;
 };

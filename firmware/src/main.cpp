@@ -64,15 +64,41 @@ volatile bool g_forceWidgetRefresh = false;
 volatile bool g_redrawRequested = false;
 
 // Re-apply persisted settings to the running device (called at boot and
-// whenever a setting is changed from the web control panel).
+// whenever a setting is changed from the web control panel). Brightness is
+// handled by applyNightMode() instead (it needs the current hour).
 void applyRuntimeSettings() {
-    if (sm != nullptr) {
-        sm->setBrightness(settings.getBrightness());
-    }
     if (globalTime != nullptr) {
         globalTime->setFormat24Hour(settings.getFormat24Hour());
     }
     m_widgetCycleDelay = (unsigned long) settings.getCycleDelaySeconds() * 1000UL;
+}
+
+// Set the display brightness to the day brightness, or the night brightness
+// when inside the configured night window. Forces a redraw when it changes.
+void applyNightMode() {
+    if (sm == nullptr) {
+        return;
+    }
+    uint8_t target = (uint8_t) settings.getBrightness();
+    if (settings.getNightEnabled() && globalTime != nullptr) {
+        int h = globalTime->getHour24();
+        int s = settings.getNightStartHour();
+        int e = settings.getNightEndHour();
+        bool night = (s < e) ? (h >= s && h < e) : (s > e ? (h >= s || h < e) : false);
+        if (night) {
+            target = (uint8_t) settings.getNightBrightness();
+        }
+    }
+    if (sm->setBrightness(target)) {
+        // brightness actually changed -> force the current view to redraw
+        if (settings.getDashboardEnabled()) {
+            if (dashboard != nullptr) {
+                dashboard->invalidate();
+            }
+        } else {
+            widgetSet->setClearScreensOnDrawCurrent();
+        }
+    }
 }
 
 // Heavy path: a data setting (weather/stocks/timezone) changed. Apply cheap
@@ -338,5 +364,7 @@ void loop() {
             widgetSet->drawCurrent();
             checkCycleWidgets();
         }
+
+        applyNightMode();
     }
 }

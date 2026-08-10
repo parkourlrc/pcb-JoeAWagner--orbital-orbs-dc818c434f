@@ -158,3 +158,35 @@ String Settings::getCalendarUrl() {
 void Settings::setCalendarUrl(const String &url) {
     m_prefs.putString("calUrl", url);
 }
+
+bool Settings::getNightEnabled() {
+    return m_prefs.getBool("nightEn", false);
+}
+
+void Settings::setNightEnabled(bool enabled) {
+    m_prefs.putBool("nightEn", enabled);
+}
+
+int Settings::getNightStartHour() {
+    return m_prefs.getInt("nightStart", 22);
+}
+
+void Settings::setNightStartHour(int hour) {
+    m_prefs.putInt("nightStart", hour);
+}
+
+int Settings::getNightEndHour() {
+    return m_prefs.getInt("nightEnd", 7);
+}
+
+void Settings::setNightEndHour(int hour) {
+    m_prefs.putInt("nightEnd", hour);
+}
+
+int Settings::getNightBrightness() {
+    return m_prefs.getInt("nightBri", 40);
+}
+
+void Settings::setNightBrightness(int brightness) {
+    m_prefs.putInt("nightBri", brightness);
+}
