@@ -34,6 +34,7 @@ private:
     void showJPG(int displayIndex, int x, int y, const byte jpgData[], int size, int scale);
     void weatherText(int displayIndex);
     void threeDayWeather(int displayIndex);
+    void hourlyGraph(int displayIndex); // today's hourly temp + rain graph
     int getClockStamp();
     void configureColors();
 

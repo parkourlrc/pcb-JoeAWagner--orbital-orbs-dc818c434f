@@ -24,6 +24,20 @@ public:
     float getTodayLow();
     String getTodayLow(int8_t digits);
 
+    WeatherDataModel &setHumidity(float humidity);
+    float getHumidity();
+    String getHumidity(int8_t digits);
+    WeatherDataModel &setPrecipProb(float prob); // today's chance of rain (0-100)
+    float getPrecipProb();
+    String getPrecipProb(int8_t digits);
+
+    // Hourly series for today (index = hour of day, 0-23)
+    static const int HOURS = 24;
+    void setHour(int i, float temp, float pop);
+    float getHourTemp(int i);
+    float getHourPop(int i); // probability of precipitation 0-100
+    bool hasHourly();
+
     WeatherDataModel &setDaysIcons(String icons[3]);
     String &getDaysIcons();
     WeatherDataModel &setDayIcon(int num, String icon);
@@ -55,6 +69,12 @@ private:
     String m_daysIcons[3] = {"", "", ""};
     float m_daysHigh[3] = {NaN, NaN, NaN};
     float m_daysLow[3] = {NaN, NaN, NaN};
+
+    float m_humidity = 0.0;
+    float m_precipProb = 0.0;
+    float m_hourTemp[HOURS] = {0};
+    float m_hourPop[HOURS] = {0};
+    bool m_hasHourly = false;
 
     bool m_changed = false;
 };

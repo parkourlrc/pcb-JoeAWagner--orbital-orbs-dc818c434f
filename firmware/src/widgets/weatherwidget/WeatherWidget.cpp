@@ -57,7 +57,7 @@ void WeatherWidget::draw(bool force) {
         weatherText(1);
         drawWeatherIcon(2, model.getCurrentIcon(), 0, 0, 1);
         singleWeatherDeg(3);
-        threeDayWeather(4);
+        hourlyGraph(4);
         model.setChangedStatus(false);
     }
 }
@@ -82,9 +82,13 @@ bool WeatherWidget::getWeatherData() {
     // Build the request from live settings so location/units can be changed
     // from the web control panel without reflashing.
     String units = settings.getMetric() ? "metric" : "us";
+    // Request hourly data too (for the graph) but trim to just the fields we
+    // use with &elements= so the JSON stays small enough for the ESP32.
     String url = "https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/" +
                  settings.getWeatherLocation() + "/next3days?key=" + weatherApiKey +
-                 "&unitGroup=" + units + "&include=days,current&iconSet=icons1&lang=" + LOC_LANG;
+                 "&unitGroup=" + units + "&include=days,hours,current" +
+                 "&elements=datetime,temp,tempmax,tempmin,humidity,precipprob,icon,conditions,description" +
+                 "&iconSet=icons1&lang=" + LOC_LANG;
     http.begin(url);
     int httpCode = http.GET();
     if (httpCode > 0) {
@@ -105,6 +109,18 @@ bool WeatherWidget::getWeatherData() {
                 model.setDayIcon(i, doc["days"][i + 1]["icon"].as<String>());
                 model.setDayHigh(i, doc["days"][i + 1]["tempmax"].as<float>());
                 model.setDayLow(i, doc["days"][i + 1]["tempmin"].as<float>());
+            }
+
+            // Current humidity, today's chance of rain, and today's hourly series
+            model.setHumidity(doc["currentConditions"]["humidity"].as<float>());
+            model.setPrecipProb(doc["days"][0]["precipprob"].as<float>());
+            int hourIdx = 0;
+            for (JsonObject h : doc["days"][0]["hours"].as<JsonArray>()) {
+                if (hourIdx >= WeatherDataModel::HOURS) {
+                    break;
+                }
+                model.setHour(hourIdx, h["temp"].as<float>(), h["precipprob"].as<float>());
+                hourIdx++;
             }
         } else {
             // Handle JSON deserialization error
@@ -205,23 +221,84 @@ void WeatherWidget::drawWeatherIcon(int displayIndex, const String &condition, i
 void WeatherWidget::singleWeatherDeg(int displayIndex) {
     m_manager.selectScreen(displayIndex);
     m_manager.fillScreen(m_backgroundColor);
-    m_manager.drawCentreString(model.getCurrentTemperature(0), centre, 90, 88);
-
-    // No glaring white chunks in Dark mode
-    if (m_screenMode == Light) {
-        m_manager.fillRect(0, 150, 240, 90, m_foregroundColor);
-        m_manager.fillRect(centre - 1, 150, 2, 90, m_backgroundColor);
-    }
-
-    int fontSize = 22;
-    m_manager.setFontColor(m_invertedForegroundColor);
-    m_manager.setBackgroundColor(m_invertedBackgroundColor);
-    m_manager.drawCentreString("High", 80, 170, fontSize);
-    m_manager.drawCentreString("Low", 160, 170, fontSize);
-    m_manager.drawCentreString(model.getTodayHigh(0), 80, 210, fontSize);
-    m_manager.drawCentreString(model.getTodayLow(0), 160, 210, fontSize);
     m_manager.setFontColor(m_foregroundColor);
     m_manager.setBackgroundColor(m_backgroundColor);
+
+    // Big current temperature
+    m_manager.drawCentreString(model.getCurrentTemperature(0), centre, 74, 74);
+
+    // High / Low
+    m_manager.drawCentreString("H " + model.getTodayHigh(0), 78, 140, 20);
+    m_manager.drawCentreString("L " + model.getTodayLow(0), 162, 140, 20);
+
+    // Chance of rain + humidity
+    m_manager.setFontColor(TFT_SKYBLUE);
+    m_manager.drawCentreString("Rain " + model.getPrecipProb(0) + "%", 78, 184, 16);
+    m_manager.setFontColor(m_foregroundColor);
+    m_manager.drawCentreString("Hum " + model.getHumidity(0) + "%", 162, 184, 16);
+}
+
+void WeatherWidget::hourlyGraph(int displayIndex) {
+    m_manager.selectScreen(displayIndex);
+    m_manager.fillScreen(m_backgroundColor);
+    m_manager.setFontColor(m_foregroundColor);
+    m_manager.setBackgroundColor(m_backgroundColor);
+    m_manager.drawCentreString("Today", centre, 26, 18);
+
+    if (!model.hasHourly()) {
+        return;
+    }
+
+    const int left = 30, right = 210, top = 66, bottom = 188;
+    const int n = WeatherDataModel::HOURS;
+
+    // Temperature range for scaling
+    float tmin = 1e9f, tmax = -1e9f;
+    for (int i = 0; i < n; i++) {
+        float t = model.getHourTemp(i);
+        if (t < tmin)
+            tmin = t;
+        if (t > tmax)
+            tmax = t;
+    }
+    if (tmax - tmin < 1.0f) {
+        tmax = tmin + 1.0f;
+    }
+
+    // Current-hour marker (drawn first, behind the data)
+    int ch = m_time->getHour24();
+    int chx = left + (right - left) * ch / (n - 1);
+    m_manager.drawLine(chx, top, chx, bottom, TFT_DARKGREY);
+
+    // Rain-probability bars
+    for (int i = 0; i < n; i++) {
+        int x = left + (right - left) * i / (n - 1);
+        int h = (int) ((model.getHourPop(i) / 100.0f) * (bottom - top));
+        if (h > 0) {
+            m_manager.fillRect(x - 2, bottom - h, 4, h, TFT_BLUE);
+        }
+    }
+
+    // Temperature line (2px)
+    int prevX = 0, prevY = 0;
+    for (int i = 0; i < n; i++) {
+        float t = model.getHourTemp(i);
+        int x = left + (right - left) * i / (n - 1);
+        int y = bottom - (int) ((t - tmin) / (tmax - tmin) * (bottom - top));
+        if (i > 0) {
+            m_manager.drawLine(prevX, prevY, x, y, TFT_ORANGE);
+            m_manager.drawLine(prevX, prevY + 1, x, y + 1, TFT_ORANGE);
+        }
+        prevX = x;
+        prevY = y;
+    }
+
+    // Axis labels
+    m_manager.drawString(String((int) round(tmax)) + "°", 4, top, 14, Align::MiddleLeft);
+    m_manager.drawString(String((int) round(tmin)) + "°", 4, bottom, 14, Align::MiddleLeft);
+    m_manager.drawCentreString("12a", left, 202, 12);
+    m_manager.drawCentreString("12p", centre, 202, 12);
+    m_manager.drawCentreString("11p", right, 202, 12);
 }
 
 // Display the user's current city and the text description of the weather

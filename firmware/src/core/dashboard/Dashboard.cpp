@@ -209,8 +209,8 @@ void Dashboard::renderWeather(int screen) {
     // Current-conditions icon (240px source drawn at half size -> 120px), centred at top
     m_weatherWidget->drawWeatherIcon(screen, wx.getCurrentIcon(), 60, 6, 2);
     m_sm->setFont(DEFAULT_FONT);
-    // Big temperature
-    String unit = settings.getMetric() ? "°C" : "°F";
+    // Big temperature (model already appends the ° sign)
+    String unit = settings.getMetric() ? "C" : "F";
     m_sm->setFontColor(TFT_WHITE);
     m_sm->drawCentreString(wx.getCurrentTemperature(0) + unit, ScreenCenterX, 158, 40);
     // High / Low footer

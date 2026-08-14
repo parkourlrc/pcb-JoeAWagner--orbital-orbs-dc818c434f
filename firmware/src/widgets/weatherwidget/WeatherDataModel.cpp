@@ -88,6 +88,62 @@ String WeatherDataModel::getTodayLow(int8_t digits) {
     return Utils::formatFloat(m_todayLow, digits) + "°";
 }
 
+WeatherDataModel &WeatherDataModel::setHumidity(float humidity) {
+    if (m_humidity != humidity) {
+        m_humidity = humidity;
+        m_changed = true;
+    }
+    return *this;
+}
+
+float WeatherDataModel::getHumidity() {
+    return m_humidity;
+}
+
+String WeatherDataModel::getHumidity(int8_t digits) {
+    return Utils::formatFloat(m_humidity, digits);
+}
+
+WeatherDataModel &WeatherDataModel::setPrecipProb(float prob) {
+    if (m_precipProb != prob) {
+        m_precipProb = prob;
+        m_changed = true;
+    }
+    return *this;
+}
+
+float WeatherDataModel::getPrecipProb() {
+    return m_precipProb;
+}
+
+String WeatherDataModel::getPrecipProb(int8_t digits) {
+    return Utils::formatFloat(m_precipProb, digits);
+}
+
+void WeatherDataModel::setHour(int i, float temp, float pop) {
+    if (i < 0 || i >= HOURS) {
+        return;
+    }
+    if (m_hourTemp[i] != temp || m_hourPop[i] != pop) {
+        m_hourTemp[i] = temp;
+        m_hourPop[i] = pop;
+        m_changed = true;
+    }
+    m_hasHourly = true;
+}
+
+float WeatherDataModel::getHourTemp(int i) {
+    return (i >= 0 && i < HOURS) ? m_hourTemp[i] : 0.0;
+}
+
+float WeatherDataModel::getHourPop(int i) {
+    return (i >= 0 && i < HOURS) ? m_hourPop[i] : 0.0;
+}
+
+bool WeatherDataModel::hasHourly() {
+    return m_hasHourly;
+}
+
 WeatherDataModel &WeatherDataModel::setDaysIcons(String *icons) {
     for (int i; i < 3; i++) {
         setDayIcon(i, icons[i]);
