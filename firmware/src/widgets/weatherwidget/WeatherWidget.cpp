@@ -243,13 +243,14 @@ void WeatherWidget::hourlyGraph(int displayIndex) {
     m_manager.fillScreen(m_backgroundColor);
     m_manager.setFontColor(m_foregroundColor);
     m_manager.setBackgroundColor(m_backgroundColor);
-    m_manager.drawCentreString("Today", centre, 26, 18);
+    m_manager.drawCentreString("Today", centre, 42, 18);
 
     if (!model.hasHourly()) {
         return;
     }
 
-    const int left = 30, right = 210, top = 66, bottom = 188;
+    // Plot box kept well inside the 240px round display (circle r=120 @ centre).
+    const int left = 44, right = 196, top = 66, bottom = 160;
     const int n = WeatherDataModel::HOURS;
 
     // Temperature range for scaling
@@ -293,12 +294,14 @@ void WeatherWidget::hourlyGraph(int displayIndex) {
         prevY = y;
     }
 
-    // Axis labels
-    m_manager.drawString(String((int) round(tmax)) + "°", 4, top, 14, Align::MiddleLeft);
-    m_manager.drawString(String((int) round(tmin)) + "°", 4, bottom, 14, Align::MiddleLeft);
-    m_manager.drawCentreString("12a", left, 202, 12);
-    m_manager.drawCentreString("12p", centre, 202, 12);
-    m_manager.drawCentreString("11p", right, 202, 12);
+    // Hour markers just below the plot (inset so they stay inside the circle)
+    m_manager.drawCentreString("12a", left + 8, 172, 11);
+    m_manager.drawCentreString("12p", centre, 172, 11);
+    m_manager.drawCentreString("11p", right - 8, 172, 11);
+
+    // Centered hi/lo line (replaces the edge-clipped axis labels)
+    m_manager.setFontColor(TFT_ORANGE);
+    m_manager.drawCentreString("Hi " + String((int) round(tmax)) + "°   Lo " + String((int) round(tmin)) + "°", centre, 196, 15);
 }
 
 // Display the user's current city and the text description of the weather
